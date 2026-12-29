@@ -1,0 +1,86 @@
+{
+	"name": "@joyful.tools/webhook",
+	"version": "0.1.0",
+	"description": "Zero-dependency Web Crypto Standard Webhooks signing and verification library for Node.js and edge runtimes",
+	"type": "module",
+	"license": "MIT",
+	"author": "Timo Wilhelm",
+	"homepage": "https://github.com/joyful-tools/webhook#readme",
+	"bugs": {
+		"url": "https://github.com/joyful-tools/webhook/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/joyful-tools/webhook.git"
+	},
+	"keywords": [
+		"webhook",
+		"standard-webhooks",
+		"hmac",
+		"ed25519",
+		"web-crypto",
+		"cloudflare-workers",
+		"edge"
+	],
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"require": "./dist/index.cjs"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"USAGE.md",
+		"CHANGELOG.md",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"scripts": {
+		"build": "vp run typecheck && vp pack && vp run package:verify",
+		"package:verify": "vpx scripts/verify-package.ts",
+		"format": "vp fmt && vp lint --fix",
+		"lint": "vp fmt --check && vp lint",
+		"typecheck": "vp run docs:check && vp check --no-fmt --no-lint",
+		"docs:check": "vpx scripts/check-docs.ts",
+		"knip": "vp exec knip",
+		"knip:audit": "vp exec knip --config knip-audit.json",
+		"test": "vp test run",
+		"test:coverage": "vp test run --coverage",
+		"check": "vp run docs:check && vp check && vp run knip && vp run test:coverage && vp run build",
+		"prepare": "vp config --no-agent",
+		"changeset:version": "changeset version",
+		"changeset:publish": "vp run build && changeset publish"
+	},
+	"devDependencies": {
+		"@changesets/changelog-github": "^2.0.1",
+		"@changesets/cli": "^3.2.0",
+		"@types/node": "^24.0.0",
+		"@vitest/coverage-v8": "catalog:",
+		"knip": "^6.59.0",
+		"typescript": "^5.9.3",
+		"vite": "catalog:",
+		"vite-plus": "catalog:",
+		"vitest": "catalog:"
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org"
+	},
+	"devEngines": {
+		"runtime": {
+			"name": "node",
+			"version": "24.24.0",
+			"onFail": "download"
+		},
+		"packageManager": {
+			"name": "pnpm",
+			"version": "12.31.0",
+			"onFail": "download"
+		}
+	}
+}

@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  DO_NOT_TRACK: 1
+
+defaults:
+  run:
+    shell: bash -Eeuxo pipefail {0}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      pull-requests: write
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Report released packages
+        if: startsWith(github.event.head_commit.message, 'Version Packages')
+        run: |
+          if ! git diff --name-only "$GITHUB_SHA^" "$GITHUB_SHA" -- 'package.json' | grep -q '^package\.json$'; then
+            exit 0
+          fi
+
+          {
+            echo "## Released packages"
+            echo ""
+            echo "| Package | Version | npm | GitHub Packages | GitHub release |"
+            echo "| --- | --- | --- | --- | --- |"
+            jq --raw-output --arg repository "$GITHUB_REPOSITORY" '
+              .name as $name |
+              .version as $version |
+              ($name | split("/") | last | @uri) as $github_package |
+              ("\($name)@\($version)" | @uri) as $tag |
+              "| `\($name)` | `\($version)` | [View](https://www.npmjs.com/package/\($name)/v/\($version)) | [View](https://github.com/\($repository)/pkgs/npm/\($github_package)) | [View](https://github.com/\($repository)/releases/tag/\($tag)) |"
+            ' package.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1.23.3
+        with:
+          cache: true
+
+      - name: Validate release candidate
+        run: vp run check
+
+      - name: Create Release Pull Request or Publish to npm
+        id: changesets
+        uses: changesets/action@v1
+        with:
+          version: vp run changeset:version
+          publish: vp run changeset:publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
+
+      - name: Setup GitHub Packages
+        if: steps.changesets.outputs.published == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://npm.pkg.github.com
+          scope: '@joyful-tools'
+          package-manager-cache: false
+
+      - name: Publish to GitHub Packages
+        if: steps.changesets.outputs.published == 'true'
+        run: |
+          npm pkg set name=@joyful-tools/webhook
+          npm pkg set publishConfig.registry=https://npm.pkg.github.com
+          npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
