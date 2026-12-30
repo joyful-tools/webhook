@@ -142,6 +142,23 @@ describe('SymmetricWebhook', () => {
 		await expect(webhook.verify('not-json', nonJsonHeaders)).rejects.toMatchObject({
 			code: 'INVALID_PAYLOAD',
 		});
+
+		await expect(
+			webhook.verify(DEFAULT_PAYLOAD_STRING, {
+				...validHeaders,
+				'webhook-signature': '   ',
+			}),
+		).rejects.toMatchObject({ code: 'NO_SIGNATURES' });
+	});
+
+	test('validates constructor options, secret length bounds, and timestamp finiteness', async () => {
+		await expect(SymmetricWebhook.create(DEFAULT_SECRET, { toleranceInSeconds: -1 })).rejects.toThrowError(RangeError);
+		await expect(SymmetricWebhook.create(DEFAULT_SECRET, { toleranceInSeconds: Number.NaN })).rejects.toThrowError(RangeError);
+		await expect(SymmetricWebhook.generateSecret(16)).rejects.toThrowError(RangeError);
+		await expect(SymmetricWebhook.generateSecret(65)).rejects.toThrowError(RangeError);
+
+		const webhook = await SymmetricWebhook.create(DEFAULT_SECRET, { now: () => FIXED_NOW_MS });
+		expect(() => webhook.sign(DEFAULT_MESSAGE_ID, DEFAULT_PAYLOAD_STRING, Number.NaN)).toThrowError(RangeError);
 	});
 });
 
@@ -169,5 +186,23 @@ describe('AsymmetricWebhook', () => {
 
 		await expect(verifier.sign(DEFAULT_MESSAGE_ID, DEFAULT_PAYLOAD_STRING)).rejects.toThrowError(/private key/u);
 		await expect(signer.verify(DEFAULT_PAYLOAD_STRING, headers)).rejects.toThrowError(/public key/u);
+	});
+
+	test('rejects missing keys, malformed keys, and wrong-version or invalid signatures', async () => {
+		await expect(AsymmetricWebhook.create({})).rejects.toThrowError(/At least one of privateKey or publicKey/u);
+		await expect(AsymmetricWebhook.create({ publicKey: '' })).rejects.toThrowError(/Invalid Ed25519/u);
+		await expect(AsymmetricWebhook.create({ publicKey: 'whpk_e30=' })).rejects.toThrowError(/not a valid Ed25519 JWK/u);
+
+		const keyPair = await AsymmetricWebhook.generateKeyPair();
+		const verifier = await AsymmetricWebhook.create({ publicKey: keyPair.publicKey }, { now: () => FIXED_NOW_MS });
+		const timestamp = Math.floor(FIXED_NOW_MS / 1000).toString();
+
+		await expect(
+			verifier.verify(DEFAULT_PAYLOAD_STRING, {
+				'webhook-id': DEFAULT_MESSAGE_ID,
+				'webhook-timestamp': timestamp,
+				'webhook-signature': 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE= invalid-entry v1a,!!!',
+			}),
+		).rejects.toMatchObject({ code: 'INVALID_SIGNATURE' });
 	});
 });
